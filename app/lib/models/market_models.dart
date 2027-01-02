@@ -1,3 +1,7 @@
+enum SocketConnectionState { connecting, connected, reconnecting, disconnected }
+
+enum PriceFlash { none, up, down }
+
 enum KlineInterval {
   m1('1m'),
   m15('15m'),
@@ -36,6 +40,25 @@ class MarketPair {
   final double highPrice;
   final double lowPrice;
 
+  MarketPair copyWith({
+    double? lastPrice,
+    double? priceChangePercent,
+    double? quoteVolume,
+    double? highPrice,
+    double? lowPrice,
+  }) {
+    return MarketPair(
+      symbol: symbol,
+      baseAsset: baseAsset,
+      quoteAsset: quoteAsset,
+      lastPrice: lastPrice ?? this.lastPrice,
+      priceChangePercent: priceChangePercent ?? this.priceChangePercent,
+      quoteVolume: quoteVolume ?? this.quoteVolume,
+      highPrice: highPrice ?? this.highPrice,
+      lowPrice: lowPrice ?? this.lowPrice,
+    );
+  }
+
   factory MarketPair.fromJson(Map<String, dynamic> json) {
     return MarketPair(
       symbol: json['symbol'] as String,
@@ -46,6 +69,22 @@ class MarketPair {
       quoteVolume: (json['quoteVolume'] as num).toDouble(),
       highPrice: (json['highPrice'] as num).toDouble(),
       lowPrice: (json['lowPrice'] as num).toDouble(),
+    );
+  }
+
+  /// Parses Binance REST `/api/v3/ticker/24hr` item.
+  factory MarketPair.fromBinance24hr(Map<String, dynamic> json) {
+    final symbol = json['symbol'] as String;
+    return MarketPair(
+      symbol: symbol,
+      baseAsset: symbol.replaceAll('USDT', ''),
+      quoteAsset: 'USDT',
+      lastPrice: double.tryParse(json['lastPrice'].toString()) ?? 0,
+      priceChangePercent:
+          double.tryParse(json['priceChangePercent'].toString()) ?? 0,
+      quoteVolume: double.tryParse(json['quoteVolume'].toString()) ?? 0,
+      highPrice: double.tryParse(json['highPrice'].toString()) ?? 0,
+      lowPrice: double.tryParse(json['lowPrice'].toString()) ?? 0,
     );
   }
 }
@@ -85,6 +124,34 @@ class Candle {
       isFinal: (json['isFinal'] as bool?) ?? true,
     );
   }
+
+  /// Parses Binance REST `/api/v3/klines` array row.
+  factory Candle.fromBinanceRestRow(List<dynamic> row) {
+    return Candle(
+      openTime: (row[0] as num).toInt(),
+      open: double.parse(row[1].toString()),
+      high: double.parse(row[2].toString()),
+      low: double.parse(row[3].toString()),
+      close: double.parse(row[4].toString()),
+      volume: double.parse(row[5].toString()),
+      closeTime: (row[6] as num).toInt(),
+      isFinal: true,
+    );
+  }
+
+  /// Parses Binance WebSocket `<symbol>@kline_<interval>` `k` payload.
+  factory Candle.fromBinanceWs(Map<String, dynamic> k) {
+    return Candle(
+      openTime: (k['t'] as num).toInt(),
+      open: double.parse(k['o'].toString()),
+      high: double.parse(k['h'].toString()),
+      low: double.parse(k['l'].toString()),
+      close: double.parse(k['c'].toString()),
+      volume: double.parse(k['v'].toString()),
+      closeTime: (k['T'] as num).toInt(),
+      isFinal: (k['x'] as bool?) ?? false,
+    );
+  }
 }
 
 class WhaleTrade {
@@ -122,24 +189,23 @@ class WhaleTrade {
       timestamp: (json['timestamp'] as num).toInt(),
     );
   }
-}
 
-class SecretPayload {
-  const SecretPayload({
-    required this.configured,
-    required this.decoded,
-    required this.message,
-  });
+  /// Parses Binance WebSocket `<symbol>@aggTrade` event.
+  factory WhaleTrade.fromBinanceAggTrade(Map<String, dynamic> json) {
+    final symbol = json['s'] as String;
+    final price = double.parse(json['p'].toString());
+    final quantity = double.parse(json['q'].toString());
+    final isBuyerMaker = (json['m'] as bool?) ?? false;
 
-  final bool configured;
-  final String? decoded;
-  final String message;
-
-  factory SecretPayload.fromJson(Map<String, dynamic> json) {
-    return SecretPayload(
-      configured: (json['configured'] as bool?) ?? false,
-      decoded: json['decoded'] as String?,
-      message: (json['message'] as String?) ?? '',
+    return WhaleTrade(
+      id: (json['a'] as num).toInt(),
+      symbol: symbol,
+      baseAsset: symbol.replaceAll('USDT', ''),
+      side: isBuyerMaker ? 'SELL' : 'BUY',
+      price: price,
+      quantity: quantity,
+      usdValue: price * quantity,
+      timestamp: (json['T'] as num).toInt(),
     );
   }
 }

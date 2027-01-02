@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'providers/market_provider.dart';
+import 'package:get/get.dart';
+import 'controllers/market_controller.dart';
 import 'screens/heatmap_screen.dart';
 import 'screens/live_market_screen.dart';
-import 'screens/secret_screen.dart';
+import 'screens/splash_screen.dart';
 import 'screens/whale_trades_screen.dart';
-import 'services/market_socket_service.dart';
 import 'widgets/state_views.dart';
 
 void main() {
+  Get.put(MarketController());
   runApp(const CoinditsApp());
 }
 
@@ -17,107 +17,140 @@ class CoinditsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => MarketProvider()..init(),
-      child: MaterialApp(
-        title: 'Coindits',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData.dark().copyWith(
-          scaffoldBackgroundColor: const Color(0xFF0D1117),
-          colorScheme: const ColorScheme.dark(
-            primary: Color(0xFFF0B90B),
-            surface: Color(0xFF161B26),
-          ),
-          appBarTheme: const AppBarTheme(
-            backgroundColor: Color(0xFF0D1117),
-            elevation: 0,
-            centerTitle: false,
-          ),
-          navigationBarTheme: const NavigationBarThemeData(
-            backgroundColor: Color(0xFF161B26),
-            indicatorColor: Color(0x33F0B90B),
-          ),
+    const bg = Color(0xFF090D16);
+    const surface = Color(0xFF111827);
+    const gold = Color(0xFFF0B90B);
+
+    return GetMaterialApp(
+      title: 'Coindits',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData.dark().copyWith(
+        scaffoldBackgroundColor: bg,
+        colorScheme: const ColorScheme.dark(
+          primary: gold,
+          surface: surface,
         ),
-        home: const HomeShell(),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: bg,
+          elevation: 0,
+          centerTitle: false,
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: surface,
+          elevation: 0,
+          height: 68,
+          indicatorColor: gold.withValues(alpha: 0.16),
+          iconTheme: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return const IconThemeData(color: gold, size: 24);
+            }
+            return const IconThemeData(color: Color(0xFF64748B), size: 22);
+          }),
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return const TextStyle(
+                color: gold,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              );
+            }
+            return const TextStyle(
+              color: Color(0xFF64748B),
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            );
+          }),
+        ),
       ),
+      home: const SplashScreen(),
     );
   }
 }
 
-class HomeShell extends StatefulWidget {
+class HomeShell extends GetView<MarketController> {
   const HomeShell({super.key});
-
-  @override
-  State<HomeShell> createState() => _HomeShellState();
-}
-
-class _HomeShellState extends State<HomeShell> {
-  int _selectedIndex = 0;
 
   static const _titles = [
     'Live Market',
     'Market Heatmap',
     'Whale Trades',
-    'Secret Feature',
   ];
 
   static const _screens = [
     LiveMarketScreen(),
     HeatmapScreen(),
     WhaleTradesScreen(),
-    SecretScreen(),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final socketState = context.select<MarketProvider, SocketConnectionState>(
-      (p) => p.socketState,
-    );
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            const Icon(Icons.currency_bitcoin_rounded, color: Color(0xFFF0B90B)),
-            const SizedBox(width: 8),
-            Text(
-              _titles[_selectedIndex],
-              style: const TextStyle(fontWeight: FontWeight.w700),
+    return Obx(
+      () => Scaffold(
+        appBar: AppBar(
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0B90B).withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.currency_bitcoin_rounded,
+                  color: Color(0xFFF0B90B),
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                _titles[controller.selectedTab.value],
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 20,
+                  letterSpacing: 0.2,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: ConnectionBadge(state: controller.socketState.value),
             ),
           ],
         ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: ConnectionBadge(state: socketState),
+        body: IndexedStack(
+          index: controller.selectedTab.value,
+          children: _screens,
+        ),
+        bottomNavigationBar: Container(
+          decoration: const BoxDecoration(
+            border: Border(
+              top: BorderSide(color: Color(0xFF1F2937), width: 1),
+            ),
           ),
-        ],
-      ),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: _screens,
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.show_chart_rounded),
-            label: 'Markets',
+          child: NavigationBar(
+            selectedIndex: controller.selectedTab.value,
+            onDestinationSelected: (idx) => controller.selectedTab.value = idx,
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.show_chart_rounded),
+                selectedIcon: Icon(Icons.show_chart_rounded),
+                label: 'Markets',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.grid_view_rounded),
+                selectedIcon: Icon(Icons.grid_view_rounded),
+                label: 'Heatmap',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.waves_rounded),
+                selectedIcon: Icon(Icons.waves_rounded),
+                label: 'Whales',
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.grid_view_rounded),
-            label: 'Heatmap',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.waves_rounded),
-            label: 'Whales',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.vpn_key_outlined),
-            label: 'Secret',
-          ),
-        ],
+        ),
       ),
     );
   }

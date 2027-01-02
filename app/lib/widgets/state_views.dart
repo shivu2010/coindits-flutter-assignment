@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../services/market_socket_service.dart';
+import '../models/market_models.dart';
 
 class LoadingStateView extends StatelessWidget {
   const LoadingStateView({super.key, this.message = 'Loading market data...'});
